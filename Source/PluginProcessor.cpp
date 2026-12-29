@@ -65,7 +65,7 @@ static uint32_t arpaluku() { return (uint32_t) Random::getSystemRandom().nextInt
 void PallomeriProcessor::arvo (int laji)
 {
     talletaPalautus(); const auto s = arpaluku(); auto a = arvot(); pm::arvo (a, s, laji); aseta (a);
-    static const char* viive[] = { "", "", "viive=nauha:.18", "viive=perus:.22", "viive=kasetti:.2" }; static const char* kaiku[] = { "", "kaiku=levy:.2", "kaiku=sali:.28", "kaiku=meri:.3", "kaiku=levy:.3" }; static const char* liike[] = { "", "", "liike=juno:.3", "liike=ensemble:.35" }; Random r ((int64) s);
+    static const char* viive[] = { "", "", "viive=kasetti:.18", "viive=perus:.22", "viive=kasetti:.2" }; static const char* kaiku[] = { "", "kaiku=levy:.2", "kaiku=sali:.28", "kaiku=meri:.3", "kaiku=levy:.3" }; static const char* liike[] = { "", "", "liike=juno:.3", "liike=ensemble:.35" }; Random r ((int64) s);
     const bool kuiva = a["mono"] > 0.5; kh::ui::asetaEfektit (apvts, kuiva ? std::string (viive[r.nextInt (4)]) : std::string (liike[r.nextInt (4)]) + " " + viive[r.nextInt (5)] + " " + kaiku[r.nextInt (5)]);
 }
 void PallomeriProcessor::muunna() { talletaPalautus(); auto a = arvot(); pm::muunnelma (a, arpaluku()); aseta (a); }
