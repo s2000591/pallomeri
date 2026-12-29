@@ -1,0 +1,26 @@
+// Oikean prosessorin testit ja kuvakaappaukset: PluginTest kansio
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include <cstdio>
+using namespace juce; static int fails = 0; static void check (bool ok, const char* w) { std::printf ("%s %s\n", ok ? "  ok  " : "VIRHE ", w); if (! ok) ++fails; }
+static double aja (PallomeriProcessor& p, double s, MidiBuffer m = {}) { AudioBuffer<float> b (2, 256); double e = 0; const int n = jmax (1, (int) (s * 48000 / 256)); for (int i = 0; i < n; ++i) { p.processBlock (b, m); m.clear(); e += b.getRMSLevel (0, 0, 256) + b.getRMSLevel (1, 0, 256); if (! std::isfinite (b.getSample (0, 0)) || b.getMagnitude (0, 256) > 1.0f) ++fails; } return e / n; }
+int main (int argc, char** argv)
+{
+    ScopedJuceInitialiser_GUI gui; const File d = File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "render"); d.createDirectory(); PallomeriProcessor p; p.setRateAndBufferSizeDetails (48000, 256); p.prepareToPlay (48000, 256);
+    MidiBuffer on, off; for (int n : { 45, 57, 60, 64 }) { on.addEvent (MidiMessage::noteOn (1, n, 0.8f), 0); off.addEvent (MidiMessage::noteOff (1, n), 0); }
+    { bool ok = true; for (int i = 0; i < p.getNumPrograms(); ++i) { p.setCurrentProgram (i); if (aja (p, 0.6, on) < 0.003) { ok = false; std::printf ("   hiljainen: %s\n", p.getProgramName (i).toRawUTF8()); } aja (p, 0.1, off); } check (ok, "kaikki presetit soivat"); }
+    {
+        std::unique_ptr<PallomeriEditor> e (static_cast<PallomeriEditor*> (p.createEditor()));
+        auto kuva = [&] (const char* n, float sk = 1) { MessageManager::getInstance()->runDispatchLoopUntil (60); for (int i = 0; i < 30; ++i) { aja (p, 0.012); e->pollNow(); } auto i = e->createComponentSnapshot (e->getLocalBounds(), true, sk); File f = d.getChildFile (n); f.deleteFile(); FileOutputStream o (f); PNGImageFormat().writeImageToStream (i, o); };
+        auto t = [&] (int i, double kir, const char* n) { p.setCurrentProgram (i); if (kir >= 0) p.set ("kir", kir); aja (p, 0.5, on); kuva (n); aja (p, 0.1, off); }; t (0, -1, "kello.png"); t (16, 0.12, "yo.png"); t (3, 0.95, "aamu.png"); t (24, -1, "vanha.png"); p.setCurrentProgram (4); aja (p, 0.3, on); e->sivu (1); kuva ("efektit.png"); e->sivu (0); aja (p, 0.1, off);
+        // raahaus maisemassa: vesi <-> ilma ja paikan pysyvyys
+        p.setCurrentProgram (0); e->pollNow(); auto& m = e->maisema(); const float W = (float) m.getWidth(), H = (float) m.getHeight(); m.sijoita (1, W * 0.3f, H * 0.85f); check (p.get ("p2_emo") < 0.5 && std::abs (p.get ("p2_kes") - (W * 0.3 - 56) / (W - 270)) < 0.01, "veteen pudotettu pallo alkaa kuulua"); const auto k0 = m.koti (p.nykyinen(), 0); m.sijoita (1, k0.x + 60, k0.y - 150); check (p.get ("p2_emo") > 0.5, "ilmaan nostettu kiinnittyy lähimpään"); const auto k = m.koti (p.nykyinen(), 1); const double a = p.get ("p2_maa"), b = p.get ("p2_kes"); m.sijoita (1, k.x, k.y); check (std::abs (p.get ("p2_maa") - a) < 0.005 && std::abs (p.get ("p2_kes") - b) < 0.005, "paikka ja arvot vastaavat toisiaan");
+        m.sijoita (0, k.x, k.y - 40); int vedessa = 0; for (int i = 0; i < 6; ++i) vedessa += p.nykyinen().p[(size_t) i].on && pm::emo (p.nykyinen().p, i) < 0; check (vedessa > 0, "vedessä on aina vähintään yksi pallo");
+        Random r (3); bool ok = true; for (int i = 0; i < 400; ++i) { const int x = r.nextInt (6); if (r.nextInt (5) == 0) p.lisaaPallo (r.nextInt (6)); else if (r.nextInt (6) == 0) p.poistaPallo (x); else if (p.get (pm::pid (x, "on")) > 0.5) m.sijoita (x, r.nextFloat() * W, r.nextFloat() * H); const auto q = p.nykyinen(); int n = 0; for (int j = 0; j < 6; ++j) n += q.p[(size_t) j].on && pm::emo (q.p, j) < 0; ok = ok && n > 0; } check (ok, "400 satunnaista siirtoa: aina jokin pallo kuuluu");
+        p.setCurrentProgram (0); p.lisaaB(); p.set ("ase", 1); m.sijoita (1, W * 0.6f, H * 0.2f); check (p.get ("p2_maa") != p.get ("p2_maab"), "B-asetelma muuttuu erikseen"); MidiBuffer w; p.set ("ase", 0); w.addEvent (MidiMessage::controllerEvent (1, 1, 127), 0); aja (p, 0.05, w); double mo = 0; p.nykyinen (&mo); check (mo > 0.99, "modulaatiopyörä vie B:hen"); w.clear(); w.addEvent (MidiMessage::controllerEvent (1, 1, 0), 0); aja (p, 0.05, w);
+        const auto t0 = Time::getMillisecondCounterHiRes(); for (int i = 0; i < 30; ++i) { m.askel (0.03); m.createComponentSnapshot (m.getLocalBounds()); } std::printf ("   maiseman piirto %.1f ms/ruutu (ohjelmistopiirto)\n", (Time::getMillisecondCounterHiRes() - t0) / 30);
+    }
+    for (int i = 0; i < 25; ++i) { p.arvo (i % 5); aja (p, 0.15, on); aja (p, 0.05, off); } MemoryBlock mb; p.getStateInformation (mb); PallomeriProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); bool same = kh::ui::efektitTekstina (p.apvts) == kh::ui::efektitTekstina (q.apvts); for (auto& x : pm::maaritykset()) same = same && std::abs (p.get (x.id) - q.get (x.id)) < 1e-4; check (same, "projekti palautuu");
+    p.setCurrentProgram (0); const auto a = p.arvot(); p.arvo (0); p.palauta(); auto b = p.arvot(); bool pa = true; for (auto& x : a) pa = pa && std::abs (x.second - b[x.first]) < 1e-4; check (pa, "PALAA peruu arvonnan"); aja (p, 14, off); check (aja (p, 0.5) < 1e-4, "hiljenee");
+    std::printf (fails ? "%d VIRHETTÄ\n" : "Kaikki ok\n", fails); return fails != 0;
+}
