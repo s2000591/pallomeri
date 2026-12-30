@@ -36,7 +36,7 @@ PallomeriProcessor::PallomeriProcessor() : AudioProcessor (BusesProperties().wit
 {
     for (auto& m : pm::maaritykset()) raaka.push_back (apvts.getRawParameterValue (m.id)); setCurrentProgram (0); historia.clear();
 }
-void PallomeriProcessor::prepareToPlay (double fs, int) { moottori.prepare (fs); fx.prepare (fs); turva.prepare (fs); }
+void PallomeriProcessor::prepareToPlay (double fs, int) { paine = 0; pyora = 0; moottori.prepare (fs); fx.prepare (fs); turva.prepare (fs); }
 pm::Param PallomeriProcessor::nykyinen (double* morf) const { pm::Param p; pm::lueParam ([this] (size_t i) { return raaka[i]->load(); }, (double) pyora.load(), p, morf); return p; }
 
 void PallomeriProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& midi)

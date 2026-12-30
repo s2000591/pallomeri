@@ -84,6 +84,7 @@ class Moottori
 public:
     void prepare (double f)
     {
+        poljin = false; taive = viimeHz = 0; laskuri = 0; hehkut = {}; nHehku = {};
         fs = f; for (auto& v : v_) v = {};
         float s = 0; const int N = (int) fir.size(); for (int i = 0; i < N; ++i) { const double x = i - (N - 1) * 0.5, w = 0.42 + 0.5 * std::cos (2 * kPi * x / (N + 1)) + 0.08 * std::cos (4 * kPi * x / (N + 1)); const double c = 0.21; fir[(size_t) i] = (float) (w * (std::abs (x) < 1e-9 ? c : std::sin (kPi * c * x) / (kPi * x))); s += fir[(size_t) i]; } for (auto& x : fir) x /= s;
         for (auto& h : histL) h = 0; for (auto& h : histR) h = 0; hp = 0; ulos = kLohko; liike.nollaa(); pyory = 0; chipN = 0; chipI = 0; nyt = {}; lp1 = lp2 = {}; dcX = dcY = {}; soitto.clear(); soitto.reserve (40); pala = 0;
@@ -93,7 +94,7 @@ public:
     void noteOn (int n, double vel)
     {
         liike.isku (std::clamp (vel, 0.0, 1.0), p.liike); soitto.push_back (n); if (soitto.size() > 32) soitto.erase (soitto.begin());
-        if (p.mono) for (auto& v : v_) if (v.on && ! v.irti) { v.nuotti = n; v.vel = std::clamp (vel, 0.0, 1.0); if (! pitoinen) v.t = 0; return; }        // legato: vain sävel vaihtuu, hiipuvat äänet lyövät uudestaan
+        if (p.mono) for (auto& v : v_) if (v.on && ! v.irti) { v.jaa = false; v.nuotti = n; v.vel = std::clamp (vel, 0.0, 1.0); if (! pitoinen) v.t = 0; return; }        // legato: vain sävel vaihtuu, hiipuvat äänet lyövät uudestaan
         if (p.mono) for (auto& v : v_) if (v.on) v.nopea = true;
         int elossa = 0; for (auto& v : v_) if (v.on && ! v.nopea) ++elossa;
         if (elossa >= kAania) { Aani* o = nullptr; for (auto& v : v_) if (v.on && ! v.nopea && (! o || (v.irti && ! o->irti) || (v.irti == o->irti && v.jarj < o->jarj))) o = &v; if (o) o->nopea = true; }
@@ -103,9 +104,19 @@ public:
     }
     void noteOff (int n)
     {
-        soitto.erase (std::remove (soitto.begin(), soitto.end(), n), soitto.end());
-        if (p.mono && ! soitto.empty()) { for (auto& v : v_) if (v.on && ! v.irti) v.nuotti = soitto.back(); return; }
-        for (auto& v : v_) if (v.on && v.nuotti == n) { if (poljin) v.jaa = true; else v.irti = true; }
+        const auto key = std::find (soitto.begin(), soitto.end(), n);
+        if (key != soitto.end()) soitto.erase (key);
+        if (p.mono && ! soitto.empty())
+        {
+            for (auto& v : v_) if (v.on && ! v.irti) v.nuotti = soitto.back();
+            return;
+        }
+        // Päällekkäiset saman sävelen iskut vapautetaan saapumisjärjestyksessä.
+        Aani* first = nullptr;
+        for (auto& v : v_)
+            if (v.on && ! v.irti && ! v.jaa && ! v.nopea && v.nuotti == n &&
+                (! first || v.jarj < first->jarj)) first = &v;
+        if (first) { first->jaa = poljin; first->irti = ! poljin; }
     }
     void pedaali (bool b) { poljin = b; if (! b) for (auto& v : v_) if (v.jaa) { v.irti = true; v.jaa = false; } }
     void kaikkiPois() { soitto.clear(); poljin = false; for (auto& v : v_) if (v.on) { v.irti = true; v.jaa = false; } }
@@ -206,7 +217,14 @@ private:
             }
         }
         v.t = t1; if (v.irti || v.nopea) { if (v.g < 2e-5) v.on = false; }
-        else if (t1 > 0.5) { double e = 0; for (int n = 0; n < nJono; ++n) if (j[(size_t) n].vesi) e = std::max (e, v.s[0][(size_t) j[(size_t) n].i].g); if (e < 1e-6 && ! p.mono && nJono > 0) v.on = false; }
+        else if (t1 > 0.5) { double e = 0; for (int n = 0; n < nJono; ++n) if (j[(size_t) n].vesi) e = std::max (e, v.s[0][(size_t) j[(size_t) n].i].g); // Nollataso voi olla tilapäinen A/B-morfauksen tai automaation aikana.
+            if (e < 1e-6 && ! p.mono && nJono > 0)
+            {
+                bool ended = true;
+                for (int n = 0; n < nJono; ++n)
+                    if (verho (std::clamp (p.p[(size_t) j[(size_t) n].i].a.kes + 0.03 * p.elavyys, 0.0, 1.0), t1) >= 1e-6) ended = false;
+                if (ended) v.on = false;
+            } }
     }
     void kaikki (double f, int N, float* A, float* B)
     {
