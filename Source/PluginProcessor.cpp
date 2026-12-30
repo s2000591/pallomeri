@@ -55,7 +55,9 @@ void PallomeriProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& midi
     }
     aja (n); int nn[8]; const int kpl = moottori.nuotit (nn, 8); fx.process (buf, nn, kpl, ppq, bpm); turva.process (L, R, n);
     float pk = 0; int w = aaltoP; for (int i = 0; i < n; ++i) { pk = jmax (pk, std::abs (L[i]), std::abs (R[i])); if (i % 2 == 0) { aalto[(size_t) w] = 0.5f * (L[i] + R[i]); w = (w + 1) % kNaytto; } } aaltoP = w; taso = jmax (pk, taso * std::pow (0.05f, (float) (n / getSampleRate()) / 0.35f));
-    for (size_t i = 0; i < pm::kPalloja; ++i) { hehku[i] = (float) moottori.hehku ((int) i); liikeS[i] = (float) moottori.liikkeet().s[i]; liikeA[i] = (float) moottori.liikkeet().a[i]; osuma[i] = (float) moottori.liikkeet().osuma[i]; }
+    for (size_t i = 0; i < pm::kPalloja; ++i) { hehku[i] = (float) moottori.hehku ((int) i); liikeS[i] = (float) moottori.liikkeet().s[i]; liikeA[i] = (float) moottori.liikkeet().a[i]; const auto& k = moottori.maisema().k[i];
+        meriX[i] = (float) k.X; meriY[i] = (float) k.Y;
+        osuma[i] = (float) (p.meri > 0 ? k.osuma : moottori.liikkeet().osuma[i]); }
 }
 
 void PallomeriProcessor::set (const String& id, double v) { if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 ((float) v)); }

@@ -48,7 +48,7 @@ public:
     juce::MidiKeyboardState nappaimet;
     std::atomic<int> muutos { 0 };
     // näyttö (äänisäie kirjoittaa)
-    std::array<std::atomic<float>, pm::kPalloja> hehku {}, liikeS {}, liikeA {}, osuma {};
+    std::array<std::atomic<float>, pm::kPalloja> hehku {}, meriX {}, meriY {}, liikeS {}, liikeA {}, osuma {};
     std::atomic<float> pyora { 0 }, taso { 0 };
     static constexpr int kNaytto = 1024; std::array<std::atomic<float>, kNaytto> aalto {}; std::atomic<int> aaltoP { 0 };
 

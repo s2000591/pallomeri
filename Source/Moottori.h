@@ -8,7 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
-#include "Liike.h"
+#include "ElavaMeri.h"
 
 namespace pm
 {
@@ -56,7 +56,7 @@ struct Param
     std::array<Pallo, kPalloja> p;
     double kirkkaus = 0.5, isku = 0, metalli = 0, elavyys = 0.2, kosketus = 0.5, parvi = 0;
     double vuovesi = 0, vuoHz = 0.2, alku = 0, paasto = 0.35, liuku = 0, taso = 0.5; double vuoJakso = 0;   // vuovesi = liikkeen määrä; vuoJakso > 0: neljäsosia
-    int liike = 0;
+    int liike = 0; double meri = 0, pinta = 0;
     bool mono = false, vanha = false; double kuluma = 0.35, lisays = 0;                                      // lisays: pyörä ja jälkikosketus 0..1
 };
 
@@ -87,7 +87,7 @@ public:
         poljin = false; taive = viimeHz = 0; laskuri = 0; hehkut = {}; nHehku = {};
         fs = f; for (auto& v : v_) v = {};
         float s = 0; const int N = (int) fir.size(); for (int i = 0; i < N; ++i) { const double x = i - (N - 1) * 0.5, w = 0.42 + 0.5 * std::cos (2 * kPi * x / (N + 1)) + 0.08 * std::cos (4 * kPi * x / (N + 1)); const double c = 0.21; fir[(size_t) i] = (float) (w * (std::abs (x) < 1e-9 ? c : std::sin (kPi * c * x) / (kPi * x))); s += fir[(size_t) i]; } for (auto& x : fir) x /= s;
-        for (auto& h : histL) h = 0; for (auto& h : histR) h = 0; hp = 0; ulos = kLohko; liike.nollaa(); pyory = 0; chipN = 0; chipI = 0; nyt = {}; lp1 = lp2 = {}; dcX = dcY = {}; soitto.clear(); soitto.reserve (40); pala = 0;
+        for (auto& h : histL) h = 0; for (auto& h : histR) h = 0; hp = 0; ulos = kLohko; liike.nollaa(); meri = {}; pyory = 0; chipN = 0; chipI = 0; nyt = {}; lp1 = lp2 = {}; dcX = dcY = {}; soitto.clear(); soitto.reserve (40); pala = 0;
     }
     void set (const Param& q) { p = q; jarjesta(); }
     void bend (double st) { taive = st; }
@@ -142,12 +142,13 @@ public:
         }
     }
     double hehku (int i) const { return nHehku[(size_t) i]; }
+    const ElavaMeri& maisema() const { return meri; }
     const Liike& liikkeet() const { return liike; }
 
 private:
     struct Op { double ph = 0, z = 0, z1 = 0, g = 0; int64_t c = 0; };
     struct Aani { bool on = false, irti = false, nopea = false, jaa = false; int nuotti = 0; double vel = 0, t = 0, g = 0, hz = 0, irtiT = 0; long jarj = 0; int64_t arpa = 0; bool uusi = true; std::array<std::array<Op, kPalloja>, 2> s; };
-    struct Jono { int i, emo, w; bool vesi; double inc[2], g0, dg, fb, pL[2], pR[2]; };
+    struct Jono { int i, emo, w; bool vesi; double suora, fm, inc[2], g0, dg, fb, pL[2], pR[2]; };
 
     static double hz (double n) { return 440.0 * std::pow (2.0, (n - 69) / 12.0); }
     void jarjesta()
@@ -155,6 +156,13 @@ private:
         nJono = 0; pitoinen = false; double s = 0; for (int i = 0; i < kPalloja; ++i) emot[(size_t) i] = p.p[(size_t) i].on ? emo (p.p, i) : -2;
         auto lisaa = [&] (auto& itse, int e, int syv) -> void { if (syv > kPalloja) return; for (int i = 0; i < kPalloja; ++i) if (emot[(size_t) i] == e) { itse (itse, i, syv + 1); if (nJono < kPalloja) jono[(size_t) nJono++] = i; } };
         lisaa (lisaa, -1, 0); lapsia = {}; for (int i = 0; i < kPalloja; ++i) if (emot[(size_t) i] >= 0) lapsia[(size_t) emot[(size_t) i]] = true; for (int i = 0; i < kPalloja; ++i) if (emot[(size_t) i] == -1) { s += std::pow (p.p[(size_t) i].a.maa, 1.5); pitoinen = pitoinen || p.p[(size_t) i].a.kes >= 0.6; }
+        for (size_t i = 0; i < kPalloja; ++i)
+            if (emot[i] == -2) meri.k[i] = {};
+        for (int n = nJono; n-- > 0;)
+        {
+            const int i = jono[(size_t) n];
+            meri.koti (i, emot[i], p.p[i]);
+        }
         normi = 0.30 / std::sqrt (std::max (1.0, s));
     }
     // Yhden äänen N näytettä taajuudella f, summataan puskureihin A ja B
@@ -174,7 +182,29 @@ private:
             for (int o = 0; o < osia; ++o) J.inc[o] = std::min (fq * (osia == 2 ? std::pow (2.0, (o ? 1 : -1) * cent * (1 + 0.25 * oma) / 1200.0) : 1.0) / f, 0.49);
             double g; if (J.vesi) g = std::pow (q.a.maa, 1.5) * e * (1 - p.vuovesi * 0.45 * (1 + vuo)) * amp * normi;
             else g = maaraIndeksi (q.a.maa, q.suhde) * e * k0 * vel * korkea * (1 + potku) * std::max (0.0, 1 + p.vuovesi * 0.9 * vuo) * (1 + 0.25 * p.elavyys * hidas) * (1 + 1.3 * p.lisays) * (1 + 1.6 * p.vuovesi * liike.osuma[(size_t) i]) / (2 * kPi);
-            if (! J.vesi) g = std::min (g, 2.4);
+            J.fm = 1; J.suora = 0;
+            if (! J.vesi)
+            {
+                const auto& b = meri.k[i];
+                if (p.meri > 0)
+                {
+                    const auto& parent = meri.k[J.emo];
+                    const double d = std::hypot (parent.X - b.X, parent.Y - b.Y);
+                    const double d0 = std::hypot (parent.x - b.x, parent.y - b.y);
+                    g *= std::clamp (1 + p.meri * (d0 - d) / 140, .15, 2.5) * (1 + b.osuma);
+                }
+                g = std::min (g, 2.4);
+                if (p.pinta > 0 && b.syvyys > 0)
+                {
+                    // Yksi vaihe, kaksi lähtöä. Säilytä myös suora ääni FM-indeksin ollessa nolla.
+                    const double t = b.syvyys * kPi * .5;
+                    const double direct = .48 * normi * amp * e * std::sqrt (q.a.maa) * std::sin (t);
+                    const double fm = g * std::cos (t);
+                    g = std::max (direct, fm);
+                    J.fm = g > 0 ? fm/g : 0;
+                    J.suora = g > 0 ? direct/g : 0;
+                }
+            }
             auto& s0 = v.s[0][(size_t) i]; if (v.uusi) s0.g = v.t > 0 ? g : 0;
             if (p.vanha) { const double askel = 0.75 + 3.5 * p.kuluma, yla = J.vesi ? normi : 2.4; g = g < yla * 0.0008 ? 0 : yla * std::pow (10.0, std::round (20 * std::log10 (g / yla) / askel) * askel / 20); J.g0 = g; J.dg = 0; } else { J.g0 = s0.g; J.dg = (g - s0.g) / N; }
             s0.g = g; J.fb = q.a.ros * q.a.ros * 0.19 * 1.25; const double pan = std::clamp (q.pan + (J.vesi ? 0.18 * p.elavyys * hidas + 0.5 * p.vuovesi * liike.a[(size_t) i] : 0), -1.0, 1.0);
@@ -213,7 +243,13 @@ private:
                     }
                 const float* y = Y.data();
                 if (J.vesi) { const float a = (float) J.pL[o], b = (float) J.pR[o]; const float* g = G.data(); for (int x = 0; x < N; ++x) { A[x] += y[x] * g[x] * a; B[x] += y[x] * g[x] * b; } }
-                else { float* m = mod[(size_t) J.emo].data(); for (int x = 0; x < N; ++x) m[x] += y[x]; }
+                else { float* m = mod[(size_t) J.emo].data(); for (int x = 0; x < N; ++x) m[x] += y[x] * (float) J.fm;
+                    if (J.suora > 0) for (int x = 0; x < N; ++x)
+                    {
+                        const float z = y[x] * G[(size_t) x] * (float) J.suora;
+                        A[x] += z * (float) J.pL[o]; B[x] += z * (float) J.pR[o];
+                    }
+                }
             }
         }
         v.t = t1; if (v.irti || v.nopea) { if (v.g < 2e-5) v.on = false; }
@@ -229,7 +265,9 @@ private:
     void kaikki (double f, int N, float* A, float* B)
     {
         std::fill (A, A + N, 0.0f); std::fill (B, B + N, 0.0f); hehkut = {};
-        { std::array<Liike::Pallo, kPalloja> q; for (size_t i = 0; i < kPalloja; ++i) { const auto& b = p.p[i]; q[i].on = b.on; q[i].emo = emot[i]; q[i].suhde = b.suhde; q[i].x = b.a.kes; } for (size_t i = 0; i < kPalloja; ++i) if (emot[i] >= 0) q[i].x += 0.4 * (p.p[(size_t) emot[i]].a.kes - 0.5); liike.aja (p.liike, N / f, vuoNyt, pyory, q); }
+        { std::array<Liike::Pallo, kPalloja> q; for (size_t i = 0; i < kPalloja; ++i) { const auto& b = p.p[i]; q[i].on = b.on; q[i].emo = emot[i]; q[i].suhde = b.suhde; q[i].x = b.a.kes; } for (size_t i = 0; i < kPalloja; ++i) if (emot[i] >= 0) q[i].x += 0.4 * (p.p[(size_t) emot[i]].a.kes - 0.5); liike.aja (p.liike, N / f, vuoNyt, pyory, q, p.meri > 0); }
+        if (p.meri > 0 || p.pinta > 0)
+            meri.aja (N / f, p.meri, p.pinta, p.vuovesi, liike);
         for (auto& v : v_) if (v.on) soita (v, f, N, A, B);
         for (size_t i = 0; i < kPalloja; ++i) nHehku[i] += (hehkut[i] - nHehku[i]) * (hehkut[i] > nHehku[i] ? 0.5 : 0.05);
         const float ta = (float) (p.taso * p.taso * 2.0); for (int i = 0; i < N; ++i) { A[i] *= ta; B[i] *= ta; }
@@ -257,6 +295,6 @@ private:
     double fs = 48000, taive = 0, viimeHz = 0, pyory = 0, normi = 0.3, pala = 0; Param p; long laskuri = 0; bool pitoinen = false, oliVanha = false, poljin = false;
     std::array<Aani, kAania + kVaralla> v_; std::vector<int> soitto; std::array<int, kPalloja> emot {}, jono {}; int nJono = 0;
     std::array<float, 96> fir {}; std::array<float, 192> histL {}, histR {}; int hp = 0, ulos = kLohko, chipN = 0, chipI = 0;
-    std::array<std::array<float, kLohko>, 2> lohko {}, chip {}; std::array<std::array<float, kIso>, kPalloja> mod {}; std::array<float, kIso> Y {}; std::array<bool, kPalloja> lapsia {}; Liike liike; double vuoNyt = 0; std::array<double, 2> nyt {}, lp1 {}, lp2 {}, dcX {}, dcY {}; std::array<double, kPalloja> hehkut {}, nHehku {};
+    std::array<std::array<float, kLohko>, 2> lohko {}, chip {}; std::array<std::array<float, kIso>, kPalloja> mod {}; std::array<float, kIso> Y {}; std::array<bool, kPalloja> lapsia {}; Liike liike; ElavaMeri meri; double vuoNyt = 0; std::array<double, 2> nyt {}, lp1 {}, lp2 {}, dcX {}, dcY {}; std::array<double, kPalloja> hehkut {}, nHehku {};
 };
 } // namespace pm

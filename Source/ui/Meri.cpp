@@ -17,6 +17,8 @@ Point<float> Meri::koti (const pm::Param& p, int i) const
 }
 Point<float> Meri::paikka (const pm::Param& p, int i) const
 {
+    if (veto < 0 && (p.meri > 0 || p.pinta > 0) && proc.meriX[i].load() > 0)
+        return { proc.meriX[i].load() * getWidth() / 1100.f, proc.meriY[i].load() * getHeight() / 428.f };
     auto k = koti (p, i); const int e = pm::emo (p.p, i); const float m = (float) p.vuovesi, S = proc.liikeS[(size_t) i], A = proc.liikeA[(size_t) i], u = (float) std::sin (aika * 1.1 + i * 1.7);
     const float r = sade (p.p[(size_t) i].suhde); if (e < 0) return { k.x + A * m * 26, k.y + S * m * 14 + u * 2.2f };
     const auto o = koti (p, e); const float dx = o.x - k.x, dy = o.y - k.y, d = jmax (1.0f, std::hypot (dx, dy)), vara = jmax (6.0f, jmin (34.0f, (d - sade (p.p[(size_t) i].suhde) - sade (p.p[(size_t) e].suhde)) * 0.9f + 8)), x = S * m * vara, y = A * m * 26;

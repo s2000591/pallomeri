@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Pallomeri VERSION 0.1.1)
+project(Pallomeri VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,6 +64,10 @@ target_link_libraries(Pallomeri
         juce::juce_recommended_warning_flags)
 
 if(PM_BUILD_TESTS)
+    add_executable(MeriTest tests/MeriTest.cpp)
+    target_include_directories(MeriTest PRIVATE Source)
+    enable_testing()
+    add_test(NAME MeriTest COMMAND MeriTest)
     juce_add_console_app(PluginTest PRODUCT_NAME "PluginTest")
     target_sources(PluginTest PRIVATE tests/PluginTest.cpp ${PM_SOURCES})
     target_include_directories(PluginTest PRIVATE Source lib/kirjasto/include)

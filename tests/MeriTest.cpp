@@ -30,4 +30,37 @@ int main()
     for (int i = 0; i < 10; ++i) play();
     m.set (p); play();
     check (m.soivia() == 1 && *std::max_element (L, L+4800) > .01, "paluu hiljaisesta asetelmasta");
+    a["pinta"] = 1; a["meri"] = .9;
+    p = param (a);
+    check (p.pinta == 1 && p.meri == .9, "parametrien luku");
+    for (bool vintage : {false,true})
+    {
+        p.vanha = vintage; p.vuovesi = .85;
+        for (int mode = 0; mode < lCount; ++mode)
+        {
+            p.liike = mode;
+            start();
+            for (int j = 0; j <= 10; ++j)
+            {
+                p.pinta = .1*j;
+                m.set (p); play();
+                for (int i = 0; i < 4800; ++i)
+                    if (!std::isfinite (L[i]+R[i]) || std::abs (L[i])+std::abs (R[i]) > 3) return 2;
+                const auto& b = m.maisema().k[1];
+                if ((j==0 && b.syvyys > .00001) || (j==10 && b.syvyys < .99999)) return 3;
+            }
+        }
+        check (true, vintage ? "Vanha, kuusi liikettä" : "Hifi, kuusi liikettä");
+    }
+    ElavaMeri scene;
+    scene.koti (0,-1,p.p[0]); scene.koti (1,-1,p.p[0]);
+    scene.k[1].x += 45; scene.k[1].vx = -120;
+    scene.aja (.001,1,0,0,Liike{});
+    check (scene.k[0].osuma > 0 && scene.k[1].osuma > 0, "osuma näkyvässä tilassa");
+    // Eristä veden alle laskeutuvan modulaattorin suora lähtö.
+    p = param (a); p.p[0].a.maa = 0; p.pinta = 0; p.meri = 0;
+    start();
+    check (*std::max_element (L,L+4800) == 0, "ilmassa vain FM");
+    p.pinta = 1; m.set (p); play();
+    check (*std::max_element (L,L+4800) > .01, "vedessä oma ääni");
 }

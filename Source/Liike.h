@@ -38,11 +38,11 @@ public:
         }
     }
     // kierros = kuljettu matka kierroksina (jatkuva), hz = kierroksia sekunnissa
-    void aja (int laji, double dt, double hz, double kierros, const std::array<Pallo, N>& p)
+    void aja (int laji, double dt, double hz, double kierros, const std::array<Pallo, N>& p, bool maisema = false)
     {
         const double w = 2 * 3.14159265358979 * std::min (hz, 20.0); if (laji != viime) { nollaa(); viime = laji; }
         for (int i = 0; i < N; ++i) osuma[(size_t) i] *= std::exp (-dt / 0.09);
-        if (laji == lBiljardi) { biljardi (dt, hz, p); return; }
+        if (laji == lBiljardi) { biljardi (dt, hz, p, maisema); return; }
         for (int i = 0; i < N; ++i)
         {
             const auto I = (size_t) i; const double k = kerroin (p[I].suhde), ph = 2 * 3.14159265358979;
@@ -62,7 +62,7 @@ public:
 
 private:
     static double pehmea (double x) { return x / std::sqrt (1 + 0.6 * x * x); }
-    void biljardi (double dt, double hz, const std::array<Pallo, N>& p)
+    void biljardi (double dt, double hz, const std::array<Pallo, N>& p, bool maisema = false)
     {
         vauhti += (1 - vauhti) * (1 - std::exp (-dt / 1.2)); const double v = 4 * hz * vauhti, R = 0.30;      // yksi kierros = pöydän päästä päähän ja takaisin
         for (int i = 0; i < N; ++i)
@@ -70,7 +70,7 @@ private:
             const auto I = (size_t) i; if (! p[I].on) continue; const double n = std::max (1e-6, std::hypot (vx[I], vy[I])); vx[I] /= n; vy[I] /= n; const double k = 0.75 + 0.25 * kerroin (p[I].suhde);
             px[I] += dt * v * k * vx[I]; py[I] += dt * v * k * vy[I]; if (std::abs (px[I]) > 1) { px[I] = std::copysign (1.0, px[I]); vx[I] = -std::copysign (std::max (0.15, std::abs (vx[I])), px[I]); } if (std::abs (py[I]) > 1) { py[I] = std::copysign (1.0, py[I]); vy[I] = -std::copysign (std::max (0.15, std::abs (vy[I])), py[I]); }
         }
-        for (int i = 0; i < N; ++i) for (int j = i + 1; j < N; ++j)
+        if (! maisema) for (int i = 0; i < N; ++i) for (int j = i + 1; j < N; ++j)
         {
             const auto I = (size_t) i, J = (size_t) j; if (! p[I].on || ! p[J].on) continue; const double dx = px[J] - px[I], dy = py[J] - py[I], d = std::hypot (dx, dy); if (d >= 2 * R || d < 1e-9) continue;
             const double nx = dx / d, ny = dy / d, u = (vx[I] - vx[J]) * nx + (vy[I] - vy[J]) * ny; if (u <= 0) continue; vx[I] -= u * nx; vy[I] -= u * ny; vx[J] += u * nx; vy[J] += u * ny; osuma[I] = osuma[J] = std::min (1.0, 0.3 + u * 0.5);
