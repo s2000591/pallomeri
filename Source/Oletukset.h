@@ -31,6 +31,8 @@ inline const std::vector<Maaritys>& maaritykset()
         l ("kir", "Kirkkaus", 0, 1, 0.5); l ("isku", "Isku", 0, 1, 0); l ("met", "Metalli", 0, 1, 0); l ("ela", "Elävyys", 0, 1, 0.2); l ("kos", "Kosketus", 0, 1, 0.5); l ("ase", "Asetelma A–B", 0, 1, 0);
         l ("vuo", "Liike", 0, 1, 0); l ("vuon", "Liikkeen nopeus", 0, 1, 0.3); l ("vuot", "Liikkeen tahti", 0, kJaksoja - 1, 0, 1); l ("parvi", "Parvi", 0, 1, 0); l ("alku", "Alku", 0, 1, 0); l ("paa", "Päästö", 0, 1, 0.4); l ("liu", "Liuku", 0, 1, 0);
         l ("mono", "Mono", 0, 1, 0, 2); l ("moodi", "Moodi", 0, 1, 0, 1); l ("kul", "Kuluma", 0, 1, 0.35); l ("bee", "Asetelma B käytössä", 0, 1, 0, 2); l ("taso", "Taso", 0, 1, 0.5); l ("lii", "Liikkeen laji", 0, lCount - 1, 0, 1);
+        l ("meri", "Vetovoima", 0, 1, 0);
+        l ("pinta", "Pintajännitys", 0, 1, 0);
         return m;
     }();
     return v;
@@ -50,7 +52,8 @@ template <class F> void lueParam (F hae, double pyora, Param& q, double* morf = 
         p.aalto = (int) std::lround (s (4)); p.pan = s (5); p.a = { mix (6), mix (7), mix (8) };
     }
     q.kirkkaus = v (g); q.isku = v (g + 1); q.metalli = v (g + 2); q.elavyys = v (g + 3); q.kosketus = v (g + 4); q.vuovesi = v (g + 6); q.vuoHz = vuoHz (v (g + 7)); q.vuoJakso = jakso ((int) std::lround (v (g + 8)));
-    q.parvi = v (g + 9); q.alku = v (g + 10); q.paasto = v (g + 11); q.liuku = v (g + 12); q.mono = v (g + 13) > 0.5; q.vanha = v (g + 14) > 0.5; q.kuluma = v (g + 15); q.taso = v (g + 17); q.liike = (int) std::lround (v (g + 18)); if (! b) q.lisays = pyora;
+    q.parvi = v (g + 9); q.alku = v (g + 10); q.paasto = v (g + 11); q.liuku = v (g + 12); q.mono = v (g + 13) > 0.5; q.vanha = v (g + 14) > 0.5; q.kuluma = v (g + 15); q.taso = v (g + 17); q.liike = (int) std::lround (v (g + 18)); q.lisays = b ? 0 : pyora;
+    q.meri = v (g + 19); q.pinta = v (g + 20);
 }
 inline Param param (const Arvot& a, double pyora = 0) { Param q; const auto& m = maaritykset(); lueParam ([&] (size_t i) { auto k = a.find (m[i].id); return k == a.end() ? m[i].def : k->second; }, pyora, q); return q; }
 
