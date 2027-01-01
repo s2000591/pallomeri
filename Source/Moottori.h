@@ -9,6 +9,10 @@
 #include <cstdint>
 #include <vector>
 #include "ElavaMeri.h"
+#if defined (__SSE2__) || defined (_M_X64) || defined (_M_AMD64)
+ #include <emmintrin.h>
+ #define PM_SSE2 1
+#endif
 
 namespace pm
 {
@@ -47,6 +51,50 @@ inline double aalto (int w, double x, int64_t c = 0)
         case aKohina:  { const double y = x * 8, f = std::floor (y); const auto i = (int64_t) f + c * 8; const double a = hajautus (i), b = hajautus (i + 1), t = y - f; return a + (b - a) * t; }
         default:       return s;
     }
+}
+
+// Sama aalto lohkoina, kun pallo ei kuuntele itseään: x on vaihe modulaation kanssa, u lähtö. Tulos on bitilleen sama kuin aalto ().
+#if PM_SSE2
+inline __m128d sini2 (__m128d x)
+{
+    const __m128d yksi = _mm_set1_pd (1.0);
+    x = _mm_sub_pd (x, _mm_cvtepi32_pd (_mm_cvttpd_epi32 (x))); x = _mm_add_pd (x, _mm_and_pd (_mm_cmplt_pd (x, _mm_setzero_pd()), yksi));
+    const __m128d yla = _mm_cmpgt_pd (x, _mm_set1_pd (0.75)), keski = _mm_andnot_pd (yla, _mm_cmpgt_pd (x, _mm_set1_pd (0.25)));
+    x = _mm_or_pd (_mm_or_pd (_mm_and_pd (yla, _mm_sub_pd (x, yksi)), _mm_and_pd (keski, _mm_sub_pd (_mm_set1_pd (0.5), x))), _mm_andnot_pd (_mm_or_pd (yla, keski), x));
+    const __m128d t = _mm_mul_pd (_mm_mul_pd (x, _mm_set1_pd (2.0)), _mm_set1_pd (kPi)), q = _mm_mul_pd (t, t);
+    __m128d s = _mm_sub_pd (_mm_set1_pd (2.7557319e-6), _mm_mul_pd (q, _mm_set1_pd (2.50521e-8)));
+    for (double k : { -1.98412698e-4, 8.3333333e-3, -1.6666666666e-1, 1.0 }) s = _mm_add_pd (_mm_set1_pd (k), _mm_mul_pd (q, s));
+    return _mm_mul_pd (t, s);
+}
+#endif
+inline void aaltoLohko (int w, const double* x, const int64_t* c, double* u, int N)
+{
+    if (w == aKohina)
+    {
+        int64_t i0 = 0; double a = hajautus (0), b = hajautus (1);      // naapurinäytteet ovat yleensä saman arpaparin välissä
+        for (int n = 0; n < N; ++n)
+        {
+            const double y = x[n] * 8, f = std::floor (y); const auto i = (int64_t) f + c[n] * 8;
+            if (i != i0) { a = i == i0 + 1 ? b : hajautus (i); b = hajautus (i + 1); i0 = i; }
+            const double t = y - f; u[n] = a + (b - a) * t;
+        }
+        return;
+    }
+    int n = 0;
+#if PM_SSE2
+    const auto aja = [&] (auto f) { for (; n + 2 <= N; n += 2) { const __m128d v = _mm_loadu_pd (x + n); _mm_storeu_pd (u + n, f (v)); } };
+    const auto k = [] (double v) { return _mm_set1_pd (v); };
+    switch (w)
+    {
+        case aSini:   aja ([&] (__m128d v) { return sini2 (v); }); break;
+        case aPuoli:  aja ([&] (__m128d v) { return _mm_mul_pd (k (1.45), _mm_sub_pd (_mm_max_pd (sini2 (v), _mm_setzero_pd()), k (0.31831))); }); break;
+        case aItseis: aja ([&] (__m128d v) { return _mm_mul_pd (k (1.6), _mm_sub_pd (_mm_andnot_pd (k (-0.0), sini2 (v)), k (0.63662))); }); break;
+        case aKantti: aja ([&] (__m128d v) { const __m128d s = sini2 (v); return _mm_div_pd (_mm_mul_pd (k (3.2), s), _mm_sqrt_pd (_mm_add_pd (k (1), _mm_mul_pd (_mm_mul_pd (k (9.24), s), s)))); }); break;
+        case aSaha:   aja ([&] (__m128d v) { const __m128d s = sini2 (_mm_add_pd (v, _mm_mul_pd (k (0.05), sini2 (v)))); return sini2 (_mm_add_pd (v, _mm_mul_pd (k (0.16), s))); }); break;
+        default: break;
+    }
+#endif
+    for (; n < N; ++n) u[n] = aalto (w, x[n], c[n]);
 }
 
 struct Asento { double maa = 0.5, kes = 0.6, ros = 0; };          // määrä (vedessä taso), kesto, rosoisuus
@@ -234,6 +282,13 @@ private:
                     for (int x = 0; x < N; ++x) { const double f0 = p0 + inc * (x + 1); y[x] = (float) (f0 - (double) (int) f0) + m[x]; }
                     for (int x = 0; x < N; ++x) y[x] = sinif (y[x]) * (g0 + dg * (float) x);
                     q.ph = p0 + inc * N; const int64_t k = (int64_t) q.ph; q.ph -= (double) k; q.c += k; q.z = q.z1 = 0;
+                }
+                else if (J.fb == 0)
+                {
+                    std::array<double, kIso> v, u; std::array<int64_t, kIso> c; double ph = q.ph; int64_t cc = q.c; const double inc = J.inc[o];
+                    for (int x = 0; x < N; ++x) { ph += inc; if (ph >= 1) { ph -= 1; ++cc; } v[(size_t) x] = ph + M[(size_t) x]; c[(size_t) x] = cc; }
+                    aaltoLohko (J.w, v.data(), c.data(), u.data(), N); q.ph = ph; q.c = cc; q.z1 = N > 1 ? u[(size_t) N - 2] : q.z; q.z = u[(size_t) N - 1];
+                    for (int x = 0; x < N; ++x) Y[(size_t) x] = (float) (u[(size_t) x] * (J.g0 + J.dg * x));
                 }
                 else
                     for (int x = 0; x < N; ++x)

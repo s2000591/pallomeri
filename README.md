@@ -47,6 +47,12 @@ Testit: `tests/MoottoriTest.cpp` (moottori, ei JUCEa) ja `PluginTest` (`-DPM_BUI
 
 Fontit: Fraunces, Figtree ja VT323 (SIL OFL 1.1, lisenssit kansiossa `Resources`).
 
+## Kevennys ja uudet efektit 0.3.0
+
+Muut aallot kuin sini lasketaan lohkoina, kun pallolla ei ole rosoisuutta. "Viululautta" keveni noin 44 → 18 % ja "Tyrskyt" 29 → 8 % yhdestä ytimestä (pilvikone). Ääni on ennallaan: 338 koetta on bitilleen samoja.
+
+Efektimoduulissa on viisi uutta valintaa listojen lopussa: **Kompressori** (väri), **Pumppu** ja **Binauraali** (liike), **Pakkaus** ja **Kielipari** (outo). Vanhat presetit ja projektit toimivat. Jos olet piirtänyt DAWiin automaatiota **efektin valinnalle**, tarkista se, koska listat pitenivät. Ei kokeiltu DAWissa.
+
 ## Elävä meri 0.2.0
 
 Kokeile Aamu-ohjelmalla. Pidä sointua pohjassa, valitse Aallokko ja nosta Liike 60 prosenttiin.
